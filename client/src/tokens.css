@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light;
+  --canvas: #f8f7f3;
+  --surface: #fffefa;
+  --well: #f0eee8;
+  --ink: #25241f;
+  --muted: #605d53;
+  --line: #dedacf;
+  --control-line: #898476;
+  --accent: #a83c21;
+  --accent-ink: #ffffff;
+  --tint: #fae7de;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 2px #23211712;
+  --shadow-overlay: 0 18px 60px #23211722;
+  --type-display: clamp(2.75rem, 6vw, 4.5rem);
+  --type-title: clamp(1.75rem, 3vw, 2.5rem);
+  --type-meta: 0.875rem;
+}
+.dark {
+  color-scheme: dark;
+  --canvas: #171715;
+  --surface: #22211e;
+  --well: #1c1b19;
+  --ink: #f4f0e6;
+  --muted: #bab4a6;
+  --line: #464137;
+  --control-line: #858075;
+  --accent: #ff9f80;
+  --accent-ink: #2d160f;
+  --tint: #462b23;
+  --shadow-card: 0 1px 2px #0005;
+  --shadow-overlay: 0 18px 60px #0007;
+}

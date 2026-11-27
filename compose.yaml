@@ -1,0 +1,36 @@
+services:
+  db:
+    image: mongo:8.0
+    volumes:
+      - database:/data/db
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  api:
+    build: .
+    command: npm run start -w server
+    environment:
+      MONGODB_URI: mongodb://db:27017/orbit
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the root .env file}
+      CLIENT_ORIGIN: http://localhost:5173
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: .
+    command: npm run dev -w client -- --host 0.0.0.0 --strictPort
+    environment:
+      ORBIT_API_TARGET: http://api:4000
+    ports:
+      - 127.0.0.1:5173:5173
+    depends_on:
+      - api
+volumes:
+  database:
