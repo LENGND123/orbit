@@ -2,6 +2,8 @@
 
 Orbit is a shared task board for small teams. Create a workspace, add a project, and move tasks between columns. The interactive demo at `/demo` opens without an account. Demo changes live in the browser until you leave the page.
 
+[Open Orbit](https://orbit-ten-gold.vercel.app/) · [Try the interactive board](https://orbit-ten-gold.vercel.app/demo)
+
 ![Orbit landing page and interactive board](docs/orbit-desktop.jpg)
 
 ## Stack
@@ -56,4 +58,4 @@ Verify the Render health endpoint at `/api/v1/health`, then sign in on Vercel, r
 
 Local MongoDB smoke tests covered registration and token rotation, persisted task moves, two-client Socket.io updates and presence, invitations, role changes, comments, mentions, and analytics. The production landing page scored 100 in performance, accessibility, best practices, and SEO in local Lighthouse 13.6 mobile and desktop runs. Browser checks covered the 360px layout in both themes and cross-column keyboard dragging. A Lighthouse accessibility score does not establish WCAG conformance across the app.
 
-Public demo URL is pending access to Vercel, Render, and Atlas. Live Gemini requests, Cloudinary attachments, and SMTP email delivery require provider credentials. The Compose configuration was validated locally. Running the containers requires a running Docker engine.
+Production smoke tests passed against Vercel, Render, and Atlas for authentication, persistence, invitations, two-client task and comment sync, presence, cursors, notifications, role enforcement, and analytics. Gemini, Cloudinary, and SMTP still require provider credentials. The Compose configuration was validated locally.
