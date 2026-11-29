@@ -48,14 +48,30 @@ exports.generate = async function generate(kind, input) {
         }),
       },
     );
-    if (!response.ok) throw new Error('Provider request failed');
+    if (!response.ok) {
+      let providerStatus;
+      try {
+        const body = await response.json();
+        const status = body.error?.status;
+        if (typeof status === 'string' && /^[A-Z_]{1,40}$/.test(status)) providerStatus = status;
+      } catch {
+        // The HTTP status still identifies the failure if the body is unavailable.
+      }
+      console.warn('Gemini request rejected', { status: response.status, providerStatus });
+      throw new Error('Provider request failed');
+    }
     const result = await response.json();
     const text = result.candidates?.[0]?.content?.parts
       ?.filter((part) => !part.thought)
       .map((part) => part.text)
       .join('');
     return (isTasks ? subtasks : summary).parse(JSON.parse(text));
-  } catch {
+  } catch (error) {
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      console.warn('Gemini response did not match the requested format', { kind });
+    } else if (error.name === 'TimeoutError' || error.name === 'TypeError') {
+      console.warn('Gemini request could not reach the provider', { kind, error: error.name });
+    }
     throw problem(502, 'Gemini could not return a result. Try again in a moment.');
   }
 };
