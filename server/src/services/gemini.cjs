@@ -50,14 +50,25 @@ exports.generate = async function generate(kind, input) {
     );
     if (!response.ok) {
       let providerStatus;
+      let providerReason;
       try {
         const body = await response.json();
         const status = body.error?.status;
         if (typeof status === 'string' && /^[A-Z_]{1,40}$/.test(status)) providerStatus = status;
+        const details = body.error?.details;
+        const reason = Array.isArray(details)
+          ? details.find((item) => item?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo')
+              ?.reason
+          : undefined;
+        if (typeof reason === 'string' && /^[A-Z_]{1,64}$/.test(reason)) providerReason = reason;
       } catch {
         // The HTTP status still identifies the failure if the body is unavailable.
       }
-      console.warn('Gemini request rejected', { status: response.status, providerStatus });
+      console.warn('Gemini request rejected', {
+        status: response.status,
+        providerStatus,
+        providerReason,
+      });
       throw new Error('Provider request failed');
     }
     const result = await response.json();
