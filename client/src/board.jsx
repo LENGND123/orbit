@@ -19,12 +19,15 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowUp,
+  Archive,
+  CalendarDays,
   CheckCircle2,
   Circle,
   CircleDashed,
   CircleDot,
   GripVertical,
   LayoutGrid,
+  List,
   MousePointer2,
   Plus,
   Search,
@@ -38,6 +41,7 @@ import TaskExtras, { Subtasks } from './task-extras';
 import Commands from './commands';
 import { BoardSummary } from './ai';
 import Columns from './columns';
+import { groupTasksByDate, sortDateGroups } from './board-utils';
 const Markdown = lazy(() => import('react-markdown'));
 
 const phases = [CircleDashed, CircleDot, Circle, CheckCircle2];
@@ -156,6 +160,7 @@ function TaskDialog({
   extrasPath,
   revision,
   projectId,
+  onArchive,
 }) {
   const dialog = useRef(null);
   const [error, setError] = useState('');
@@ -309,9 +314,16 @@ function TaskDialog({
         </fieldset>
         {error && <p role="alert">{error}</p>}
         {canWrite && (
-          <button className="primary" disabled={busy}>
-            {busy ? 'Saving…' : task._id ? 'Save changes' : 'Create task'}
-          </button>
+          <div className="dialog-actions">
+            {task._id && onArchive && (
+              <button className="danger-button" type="button" onClick={() => onArchive(task)}>
+                <Archive size={16} /> Archive task
+              </button>
+            )}
+            <button className="primary" disabled={busy}>
+              {busy ? 'Saving…' : task._id ? 'Save changes' : 'Create task'}
+            </button>
+          </div>
         )}
       </form>
       {extrasPath && (
@@ -353,6 +365,8 @@ export default function Board({ sample = false, embedded = false }) {
   const [commands, setCommands] = useState('');
   const [summary, setSummary] = useState(false);
   const [columnSettings, setColumnSettings] = useState(false);
+  const [view, setView] = useState('board');
+  const [undo, setUndo] = useState(null);
   const search = useRef(null);
   const loading = useRef(false);
   const needsReload = useRef(false);
@@ -518,6 +532,40 @@ export default function Board({ sample = false, embedded = false }) {
           : [...current.tasks, result],
     }));
     setNotice(task._id ? 'Task changes saved.' : 'Task created.');
+  }
+  async function archive(task) {
+    setEditing(null);
+    setBoard((current) => ({
+      ...current,
+      tasks: current.tasks.filter((item) => item._id !== task._id),
+    }));
+    setUndo(task);
+    if (!sample) {
+      try {
+        await api.post(`${endpoint}/tasks/${task._id}/archive`, { archived: true });
+      } catch (failure) {
+        setBoard((current) => ({ ...current, tasks: [...current.tasks, task] }));
+        setUndo(null);
+        setError(message(failure));
+      }
+    }
+  }
+  async function restore() {
+    if (!undo) return;
+    const task = undo;
+    setUndo(null);
+    setBoard((current) => ({ ...current, tasks: [...current.tasks, task] }));
+    if (!sample) {
+      try {
+        await api.post(`${endpoint}/tasks/${task._id}/archive`, { archived: false });
+      } catch (failure) {
+        setBoard((current) => ({
+          ...current,
+          tasks: current.tasks.filter((item) => item._id !== task._id),
+        }));
+        setError(message(failure));
+      }
+    }
   }
   async function loadMore() {
     const version = request.current;
@@ -692,6 +740,29 @@ export default function Board({ sample = false, embedded = false }) {
             <option value="">Any due date</option>
             <option value="overdue">Overdue</option>
           </select>
+          <div className="view-switcher" aria-label="Choose project view">
+            <button
+              className={view === 'board' ? 'active' : ''}
+              onClick={() => setView('board')}
+              aria-pressed={view === 'board'}
+            >
+              <LayoutGrid size={16} /> Board
+            </button>
+            <button
+              className={view === 'list' ? 'active' : ''}
+              onClick={() => setView('list')}
+              aria-pressed={view === 'list'}
+            >
+              <List size={16} /> List
+            </button>
+            <button
+              className={view === 'calendar' ? 'active' : ''}
+              onClick={() => setView('calendar')}
+              aria-pressed={view === 'calendar'}
+            >
+              <CalendarDays size={16} /> Calendar
+            </button>
+          </div>
         </div>
         {(query || priority || assignee || label || due) && !board.tasks.some(filter) && (
           <p className="filter-empty" role="status">
@@ -702,39 +773,88 @@ export default function Board({ sample = false, embedded = false }) {
         <p className="sr-only" role="status">
           {notice}
         </p>
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragEnd={dragEnd}
-          accessibility={{
-            announcements: {
-              onDragStart: ({ active }) =>
-                `Picked up ${board.tasks.find((task) => task._id === active.id)?.title || 'task'}.`,
-              onDragOver: ({ over }) => {
-                if (!over) return 'Outside the board columns.';
-                const target = board.tasks.find((task) => task._id === over.id);
-                const lane = board.columns.find(
-                  (column) => column._id === (target?.columnId || over.id),
-                );
-                return target ? `Over ${target.title} in ${lane?.name}.` : `Over ${lane?.name}.`;
+        {view === 'board' && (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCorners}
+            onDragEnd={dragEnd}
+            accessibility={{
+              announcements: {
+                onDragStart: ({ active }) =>
+                  `Picked up ${board.tasks.find((task) => task._id === active.id)?.title || 'task'}.`,
+                onDragOver: ({ over }) => {
+                  if (!over) return 'Outside the board columns.';
+                  const target = board.tasks.find((task) => task._id === over.id);
+                  const lane = board.columns.find(
+                    (column) => column._id === (target?.columnId || over.id),
+                  );
+                  return target ? `Over ${target.title} in ${lane?.name}.` : `Over ${lane?.name}.`;
+                },
+                onDragEnd: ({ over }) =>
+                  over ? 'Dropped task.' : 'Task stayed in its original position.',
+                onDragCancel: () => 'Move canceled.',
               },
-              onDragEnd: ({ over }) =>
-                over ? 'Dropped task.' : 'Task stayed in its original position.',
-              onDragCancel: () => 'Move canceled.',
-            },
-          }}
-        >
-          <div className="lanes">
-            {board.columns.map((column, index) => (
-              <Lane
-                key={column._id}
-                {...{ column, index, people, canWrite, add }}
-                edit={setEditing}
-                tasks={board.tasks.filter((task) => task.columnId === column._id && filter(task))}
-              />
+            }}
+          >
+            <div className="lanes">
+              {board.columns.map((column, index) => (
+                <Lane
+                  key={column._id}
+                  {...{ column, index, people, canWrite, add }}
+                  edit={setEditing}
+                  tasks={board.tasks.filter((task) => task.columnId === column._id && filter(task))}
+                />
+              ))}
+            </div>
+          </DndContext>
+        )}
+        {view === 'list' && (
+          <div className="task-list-view">
+            {board.tasks.filter(filter).map((task) => {
+              const column = board.columns.find((item) => item._id === task.columnId);
+              const person = people.find((item) => item._id === task.assignedTo);
+              return (
+                <button key={task._id} onClick={() => setEditing(task)}>
+                  <span>
+                    <strong>{task.title}</strong>
+                    <small>{column?.name || 'Unsorted'}</small>
+                  </span>
+                  <span>
+                    {task.priority}
+                    <small>{person?.name || 'Unassigned'}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {view === 'calendar' && (
+          <div className="calendar-view">
+            {sortDateGroups(groupTasksByDate(board.tasks.filter(filter))).map(([date, tasks]) => (
+              <section key={date}>
+                <h2>
+                  {date === 'No due date'
+                    ? date
+                    : new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
+                        dateStyle: 'medium',
+                        timeZone: 'UTC',
+                      })}
+                </h2>
+                {tasks.map((task) => (
+                  <button key={task._id} onClick={() => setEditing(task)}>
+                    {task.title}
+                  </button>
+                ))}
+              </section>
             ))}
           </div>
-        </DndContext>
+        )}
+        {undo && (
+          <div className="undo-toast" role="status">
+            <span>“{undo.title}” archived.</span>
+            <button onClick={restore}>Undo</button>
+          </div>
+        )}
         {!sample && board.tasks.length < board.total && (
           <button onClick={loadMore}>Load more tasks</button>
         )}
@@ -750,6 +870,7 @@ export default function Board({ sample = false, embedded = false }) {
             extrasPath={!sample && editing._id ? `${endpoint}/tasks/${editing._id}` : null}
             revision={revision}
             projectId={sample ? null : projectId}
+            onArchive={archive}
           />
         )}
         {commands && (

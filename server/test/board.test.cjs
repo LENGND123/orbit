@@ -77,3 +77,20 @@ test('moves a task with project-scoped queries and records the activity', async 
     expect.objectContaining({ projectId, taskId: cardId, action: 'moved' }),
   );
 });
+
+test('archives and restores a project task', async () => {
+  jest.spyOn(Workspace, 'findOne').mockResolvedValue({ members: [{ user, role: 'Member' }] });
+  const task = { _id: cardId, title: 'Draft help page', archived: true };
+  const write = jest.spyOn(Task, 'findOneAndUpdate').mockResolvedValue(task);
+  jest.spyOn(Activity, 'create').mockResolvedValue({});
+  await request(app)
+    .post(path + '/tasks/' + cardId + '/archive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ archived: true })
+    .expect(200);
+  expect(write).toHaveBeenCalledWith(
+    { _id: cardId, projectId },
+    { $set: { archived: true } },
+    { new: true },
+  );
+});

@@ -89,6 +89,14 @@ router.patch(
   actions.editTask,
 );
 router.post(
+  '/projects/:projectId/tasks/:taskId/archive',
+  auth,
+  project,
+  writer,
+  validate(z.object({ archived: z.boolean() })),
+  serialize(actions.archiveTask),
+);
+router.post(
   '/projects/:projectId/tasks/:taskId/move',
   auth,
   project,

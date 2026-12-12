@@ -22,7 +22,12 @@ exports.workspaces = async (req, res) => {
     .limit(100);
   const projectIds = projects.map((item) => item._id);
   const [assigned, activity] = await Promise.all([
-    Task.find({ projectId: { $in: projectIds }, assignedTo: req.userId, status: { $ne: 'done' } })
+    Task.find({
+      projectId: { $in: projectIds },
+      assignedTo: req.userId,
+      status: { $ne: 'done' },
+      archived: { $ne: true },
+    })
       .sort({ dueDate: 1 })
       .limit(12),
     Activity.find({ projectId: { $in: projectIds } })
@@ -59,7 +64,7 @@ exports.createProject = async (req, res) => {
 };
 exports.board = async (req, res) => {
   const scope = { projectId: req.project.id };
-  const filter = { ...scope };
+  const filter = { ...scope, archived: { $ne: true } };
   const { q, priority, assignee, label, due } = req.page;
   if (q) {
     const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -156,6 +161,18 @@ exports.editTask = async (req, res) => {
   );
   if (!task) throw problem(404, 'Task not found.');
   await record(req, 'edited', task);
+  return reply(res, task);
+};
+exports.archiveTask = async (req, res) => {
+  if (!validId.test(req.params.taskId)) throw problem(404, 'Task not found.');
+  const task = await Task.findOneAndUpdate(
+    { _id: req.params.taskId, projectId: req.project.id },
+    { $set: { archived: req.input.archived } },
+    { new: true },
+  );
+  if (!task) throw problem(404, 'Task not found.');
+  await record(req, req.input.archived ? 'archived' : 'restored', task);
+  publish(req.project.id, req.input.archived ? 'Task archived.' : 'Task restored.');
   return reply(res, task);
 };
 exports.moveTask = async (req, res) => {
