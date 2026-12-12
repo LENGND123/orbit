@@ -45,10 +45,15 @@ function Dashboard() {
   const { user, save } = useSession();
   const [error, setError] = useState('');
   const [items, setItems] = useState(null);
+  const [unread, setUnread] = useState(0);
   const [busy, setBusy] = useState(false);
   async function load() {
-    const { data } = await api.get('/workspaces');
+    const [{ data }, notifications] = await Promise.all([
+      api.get('/workspaces'),
+      api.get('/users/me/notifications').catch(() => ({ data: { data: [] } })),
+    ]);
     setItems(data.data);
+    setUnread(notifications.data.data.filter((item) => !item.read).length);
   }
   useEffect(() => {
     if (user) load().catch(() => setError('Could not load your workspaces.'));
@@ -85,7 +90,12 @@ function Dashboard() {
           <h1>Your workspaces</h1>
         </div>
         <div className="button-row">
-          <Link to="/app/notifications">Notifications</Link>
+          <Link className="notification-link" to="/app/notifications">
+            Notifications{' '}
+            {unread > 0 && (
+              <span aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>
+            )}
+          </Link>
           <Link to="/app/profile">Profile</Link>
           <button onClick={logout}>Sign out</button>
         </div>

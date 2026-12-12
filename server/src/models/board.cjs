@@ -43,6 +43,7 @@ const task = new Schema(
     dueDate: Date,
     labels: [String],
     subtasks: [{ title: String, done: Boolean }],
+    archived: { type: Boolean, default: false, index: true },
     attachments: [{ name: String, publicId: String, resourceType: String, bytes: Number }],
   },
   { timestamps: true },
